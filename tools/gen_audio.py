@@ -47,42 +47,41 @@ def soft_tone(freq, dur, a=0.02, r=0.4, detune=0.4, harm=(1.0,0.35,0.12)):
     e = env(n, a*SR, 0.08*SR, 0.75, r*SR, n-(a+0.08+r)*SR)
     return sig*e/np.max(np.abs(sig)+1e-9)
 
-# ---------- MUSIC: light, airy pad + pulse at 96 BPM, key D major ----------
+# ---------- MUSIC: light, airy pad + pulse, D major, 100 BPM ----------
+# The film cuts every 1.8 s (3 beats) from 1.6 s on, so chords change on the cuts.
 music = np.zeros((N,2))
-BPM = 96; beat = 60/BPM
-# chord progression: D - A/C# - Bm - G  (2 bars each ~ 2.5 s => 4 chords over 10 s, then resolve on D)
+BPM = 100; beat = 60/BPM
 chords = [
-    (0.0,  [146.83, 220.0, 293.66, 369.99]),   # D
-    (2.5,  [138.59, 220.0, 277.18, 329.63]),   # A/C#
-    (5.0,  [123.47, 185.0, 246.94, 293.66]),   # Bm
-    (7.5,  [98.0,   146.83, 196.0, 246.94]),   # G
-    (10.0, [110.0,  164.81, 220.0, 277.18]),   # A
-    (11.6, [146.83, 220.0, 293.66, 369.99, 440.0]),  # D (lockup)
+    (0.0,  [146.83, 220.0, 293.66, 369.99]),          # D    archive
+    (1.6,  [123.47, 185.0, 246.94, 293.66]),          # Bm   nobody sees
+    (3.4,  [98.0,   146.83, 196.0, 246.94]),          # G    share of voice
+    (5.2,  [110.0,  164.81, 220.0, 277.18]),          # A    dashboard
+    (7.0,  [123.47, 185.0, 246.94, 293.66]),          # Bm   write for people
+    (8.8,  [98.0,   146.83, 196.0, 293.66]),          # G    structure for AI
+    (10.6, [110.0,  164.81, 220.0, 329.63]),          # A    coil (lift)
+    (12.4, [146.83, 220.0, 293.66, 369.99, 440.0]),   # D    lockup
 ]
+END = 14.3
 for idx, (st, notes) in enumerate(chords):
-    nxt = chords[idx+1][0] if idx+1 < len(chords) else 14.2
-    dur = nxt - st + 0.6
+    nxt = chords[idx+1][0] if idx+1 < len(chords) else END
+    dur = nxt - st + 0.5
     for j, f in enumerate(notes):
-        pad = soft_tone(f, dur, a=0.35, r=0.9, detune=0.6, harm=(1.0, 0.25, 0.08))
-        place(music, pad, st, gain=0.11, pan=(-0.35 + 0.23*j))
-# gentle plucked pulse on 8ths, octave arpeggio, very quiet, rises in beat 7-8
-pulse_notes = [293.66, 369.99, 440.0, 587.33]
-k = 0
-tcur = 0.0
-while tcur < 13.6:
-    f = pulse_notes[k % len(pulse_notes)]
-    g = 0.035 if tcur < 7 else 0.05
-    if tcur > 10.6: g = 0.03
-    pl = soft_tone(f*2, 0.35, a=0.004, r=0.25, detune=0.0, harm=(1.0, 0.2))
-    place(music, pl, tcur, gain=g, pan=0.25*np.sin(k))
+        pad = soft_tone(f, dur, a=0.3, r=0.8, detune=0.6, harm=(1.0, 0.25, 0.08))
+        place(music, pad, st, gain=0.10, pan=(-0.35 + 0.2*j))
+    sub = soft_tone(notes[0]/2, nxt-st+0.25, a=0.08, r=0.4, detune=0.0, harm=(1.0,))
+    place(music, sub, st, gain=0.15, pan=0.0)
+# soft plucked 8th-note pulse; grid offset 0.1 s so it lands on every cut
+k = 0; tcur = 0.1
+while tcur < 13.9:
+    ch = [c for c in chords if c[0] <= tcur + 1e-6][-1][1]
+    tones = [ch[1]*2, ch[2]*2, ch[3]*2, ch[2]*2]
+    g = 0.03 + 0.02*min(1, tcur/7.0)
+    if 10.6 <= tcur < 12.4: g = 0.03 + 0.03*(tcur-10.6)/1.8
+    if tcur >= 12.4: g = 0.035
+    pl = soft_tone(tones[k % 4], 0.34, a=0.004, r=0.24, detune=0.0, harm=(1.0, 0.2))
+    place(music, pl, tcur, gain=g, pan=0.3*np.sin(k*1.7))
     k += 1; tcur += beat/2
-# sub bass root per chord, soft sine
-for idx, (st, notes) in enumerate(chords):
-    nxt = chords[idx+1][0] if idx+1 < len(chords) else 14.2
-    sub = soft_tone(notes[0]/2, nxt-st+0.3, a=0.08, r=0.4, detune=0.0, harm=(1.0,))
-    place(music, sub, st, gain=0.16, pan=0.0)
-# fade in/out
-fade_in = np.minimum(1, t/0.6); fade_out = np.clip((15.0 - t)/0.9, 0, 1)
+fade_in = np.minimum(1, t/0.5); fade_out = np.clip((14.9 - t)/0.9, 0, 1)
 music *= (fade_in*fade_out)[:,None]
 
 # ---------- SFX ----------
@@ -105,48 +104,59 @@ def thud(freq=110, dur=0.25):
 def chime(freq, dur=0.6):
     return soft_tone(freq, dur, a=0.005, r=0.45, detune=0.3, harm=(1.0,0.5,0.2))
 
-# thread enters 0.2s: soft rising whoosh
-place(sfx, whoosh(0.5, 300, 1600), 0.25, gain=0.25)
-# headline rises (cadence ticks) at each beat start
-for ts in [0.3, 1.6, 3.4, 5.2, 7.0, 8.8]:
-    place(sfx, tick(1800, 0.05), ts, gain=0.18)
-# card lit at 2.4s
-place(sfx, thud(140), 2.35, gain=0.35); place(sfx, chime(880), 2.4, gain=0.12)
-# whip to card 2 at 3.4
-place(sfx, whoosh(0.3, 500, 2400), 3.4, gain=0.3)
-# ring draws 3.8-5.0: soft rising sine
-n = int(1.1*SR); tt = np.arange(n)/SR
-ring = np.sin(2*np.pi*(600+500*tt/1.1)*tt)*np.sin(np.pi*tt/1.1)
-place(sfx, ring/np.max(np.abs(ring)), 3.85, gain=0.06)
-# dashboard snaps 5.4 / 5.55 / 5.7
-for i, ts in enumerate([5.4, 5.55, 5.7]):
-    place(sfx, thud(150+20*i, 0.2), ts, gain=0.3)
-    place(sfx, tick(2600+200*i), ts, gain=0.12)
-# bar fill 5.8-6.6 rising
-n = int(0.8*SR); tt = np.arange(n)/SR
-bar = np.sin(2*np.pi*(400+300*tt)*tt)*np.sin(np.pi*tt/0.8)
-place(sfx, bar/np.max(np.abs(bar)), 5.8, gain=0.05)
-# relay dive 7.2 .. 5 cards, 0.25 apart; rise 8.8..
-for i in range(5):
-    place(sfx, tick(1500+150*i, 0.07), 7.25+0.25*i, gain=0.22)
-    place(sfx, chime(440*(2**(i/12*2))), 7.25+0.25*i, gain=0.06)
-for i in range(5):
-    place(sfx, tick(2300-150*i, 0.05), 8.95+0.2*i, gain=0.14)
-# coil at 10.8: long whoosh + loop close chime 11.6
-place(sfx, whoosh(0.9, 250, 2000), 10.7, gain=0.4)
-place(sfx, thud(90, 0.4), 11.55, gain=0.45)
-place(sfx, chime(587.33, 0.9), 11.6, gain=0.14)
-# b stroke draws 11.7-12.2; cyan dot pop 12.25
-place(sfx, whoosh(0.5, 200, 900), 11.7, gain=0.22)
-place(sfx, tick(3200, 0.08), 12.25, gain=0.3); place(sfx, chime(1174.66, 0.5), 12.25, gain=0.08)
-# letters 12.5.. 6 letters 60ms apart; i-dot lands 12.95
+F = 1/30.0  # event times are film frames (see src/world.ts)
+def rise(dur, f0, f1):
+    n = int(dur*SR); tt = np.arange(n)/SR
+    s = np.sin(2*np.pi*(f0*tt + (f1-f0)*tt*tt/(2*dur)))*np.sin(np.pi*tt/dur)**1.5
+    return s/np.max(np.abs(s))
+
+# thread enters (f8): soft rising whoosh from the left
+place(sfx, whoosh(0.9, 300, 1500), 8*F, gain=0.22, pan=-0.5)
+# headline cadence ticks on every cut
+for fr in [6, 48, 102, 156, 210, 264]:
+    place(sfx, tick(1800, 0.05), fr*F, gain=0.16)
+# card 1: slow pass f58-85, lit + settle
+place(sfx, rise(0.9, 500, 900), 58*F, gain=0.045)
+place(sfx, thud(140), 83*F, gain=0.34); place(sfx, chime(880), 84*F, gain=0.11)
+# whip to card 2 (f102-111), slow pass f111-138, ring draws f112-148
+place(sfx, whoosh(0.34, 500, 2600), 101*F, gain=0.34, pan=0.3)
+place(sfx, rise(1.2, 600, 1150), 112*F, gain=0.055)
+place(sfx, thud(150), 136*F, gain=0.3); place(sfx, chime(987.77), 137*F, gain=0.1)
+place(sfx, tick(2900, 0.07), 148*F, gain=0.16)
+# pull-back + travel to the dashboard
+place(sfx, whoosh(0.8, 250, 1300), 156*F, gain=0.2)
+# three cards snap together (land f173/177/181)
+for i, fr in enumerate([173, 177, 181]):
+    place(sfx, thud(150+22*i, 0.2), fr*F, gain=0.3, pan=-0.3+0.3*i)
+    place(sfx, tick(2500+220*i), fr*F, gain=0.12, pan=-0.3+0.3*i)
+# bar fills to 72% (f176-200)
+place(sfx, rise(0.8, 400, 720), 176*F, gain=0.05)
+place(sfx, tick(3000, 0.06), 200*F, gain=0.14)
+# thread runs the top edge and turns down (f206-220)
+place(sfx, whoosh(0.5, 400, 2200), 205*F, gain=0.26, pan=0.2)
+# relay dive: five cards light in sequence; rise: they click into a column
+for i, fr in enumerate([226.5, 234.3, 242.0, 249.8, 257.6]):
+    place(sfx, tick(1500+150*i, 0.07), fr*F, gain=0.22)
+    place(sfx, chime(440*(2**(i*2/12))), fr*F, gain=0.065)
+place(sfx, whoosh(0.25, 300, 1200), 262*F, gain=0.14)
+for i, fr in enumerate([271.8, 278.4, 285.0, 291.6, 298.3]):
+    place(sfx, tick(2300-140*i, 0.05), (fr+8)*F, gain=0.15)
+    place(sfx, thud(190-12*i, 0.12), (fr+8)*F, gain=0.12)
+# cards recede, thread accelerates to centre (f318-338) and coils (f338-350)
+place(sfx, whoosh(0.95, 250, 2400), 316*F, gain=0.4, pan=0.2)
+place(sfx, rise(0.4, 700, 1400), 338*F, gain=0.07)
+# loop swells to full weight (f350), navy stroke draws down (f353-367), cyan dot pops (f366)
+place(sfx, thud(90, 0.4), 350*F, gain=0.45); place(sfx, chime(587.33, 0.9), 350*F, gain=0.13)
+place(sfx, whoosh(0.5, 180, 800), 353*F, gain=0.22)
+place(sfx, tick(3200, 0.08), 366*F, gain=0.3); place(sfx, chime(1174.66, 0.5), 366*F, gain=0.08)
+# lockup: slab settles (f372), letters 60 ms apart (f378..388), magenta i-dot lands last (f394)
+place(sfx, thud(120, 0.3), 373*F, gain=0.25)
 for i in range(6):
-    place(sfx, tick(2000+100*i, 0.04), 12.5+0.06*i, gain=0.16)
-place(sfx, thud(200, 0.15), 12.95, gain=0.3); place(sfx, tick(3400, 0.06), 12.95, gain=0.2)
-# CTA spring 13.5
-place(sfx, thud(170, 0.2), 13.5, gain=0.3); place(sfx, chime(739.99, 0.7), 13.5, gain=0.1)
-# final resolve chord sparkle 14.0
-place(sfx, chime(1174.66, 1.0), 14.0, gain=0.05)
+    place(sfx, tick(2000+110*i, 0.04), (378+2*i)*F, gain=0.15, pan=-0.1+0.08*i)
+place(sfx, thud(200, 0.15), 396*F, gain=0.28); place(sfx, tick(3400, 0.06), 396*F, gain=0.2)
+# CTA chip springs in (f406)
+place(sfx, thud(170, 0.2), 407*F, gain=0.3); place(sfx, chime(739.99, 0.7), 407*F, gain=0.1)
+place(sfx, chime(1174.66, 1.0), 420*F, gain=0.045)
 
 def write(path, buf):
     peak = np.max(np.abs(buf)); buf = buf/peak*0.89 if peak > 0.89 else buf
